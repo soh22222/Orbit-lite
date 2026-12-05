@@ -37,6 +37,18 @@ if grep -q "your-bot-token\|your-app-token" .env; then
   echo "Saved to .env. Starting Orbit Lite..."
 fi
 
+if grep -q "^ANTHROPIC_API_KEY=$" .env; then
+  echo ""
+  echo "/tone and Check tone need an Anthropic API key (console.anthropic.com > API keys)."
+  read -r -p "Paste it now, or press Enter to skip: " AIKEY
+  AIKEY="${AIKEY//[[:space:]]/}"
+  if [ -n "$AIKEY" ]; then
+    grep -v "^ANTHROPIC_API_KEY=" .env > .env.tmp && echo "ANTHROPIC_API_KEY=$AIKEY" >> .env.tmp && mv .env.tmp .env
+    chmod 600 .env
+    echo "Saved."
+  fi
+fi
+
 if [ ! -d node_modules ]; then
   npm install || pause_and_exit 1
 fi
