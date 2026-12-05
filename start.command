@@ -1,8 +1,13 @@
 #!/bin/bash
 # Double-click this file in Finder (macOS) to start Orbit Lite.
-# First run: it opens .env so you can paste your tokens. Save, then double-click again.
+# The first time, it asks you to paste your Slack tokens and saves them to .env.
 
 cd "$(dirname "$0")" || exit 1
+
+pause_and_exit() {
+  read -r -n 1 -p "Press any key to close."
+  exit "${1:-1}"
+}
 
 export NVM_DIR="$HOME/.nvm"
 if ! command -v node >/dev/null 2>&1 && [ -s "$NVM_DIR/nvm.sh" ]; then
@@ -10,21 +15,30 @@ if ! command -v node >/dev/null 2>&1 && [ -s "$NVM_DIR/nvm.sh" ]; then
 fi
 if ! command -v node >/dev/null 2>&1; then
   echo "Node.js is not installed. Get the LTS version from https://nodejs.org, then run this again."
-  read -r -n 1 -p "Press any key to close."
-  exit 1
+  pause_and_exit 1
 fi
 
 [ -f .env ] || cp .env.example .env
 
 if grep -q "your-bot-token\|your-app-token" .env; then
   echo ""
-  echo "Paste your Slack tokens into the .env file that just opened:"
-  echo "  SLACK_BOT_TOKEN  (xoxb-...)  from OAuth & Permissions"
-  echo "  SLACK_APP_TOKEN  (xapp-...)  from Basic Information > App-Level Tokens"
-  echo "Save it, then double-click start.command again."
-  open -e .env
-  exit 0
+  echo "First run: paste your Slack tokens (Cmd+V), then press Enter after each."
+  echo ""
+  read -r -p "1) SLACK_APP_TOKEN (starts with xapp-): " APP
+  read -r -p "2) SLACK_BOT_TOKEN (starts with xoxb-): " BOT
+  read -r -p "3) ANTHROPIC_API_KEY (optional, press Enter to skip): " AIKEY
+  APP="${APP//[[:space:]]/}"
+  BOT="${BOT//[[:space:]]/}"
+  AIKEY="${AIKEY//[[:space:]]/}"
+  case "$APP" in xapp-*) ;; *) echo "The first token should start with xapp-. Run this again."; pause_and_exit 1 ;; esac
+  case "$BOT" in xoxb-*) ;; *) echo "The second token should start with xoxb-. Run this again."; pause_and_exit 1 ;; esac
+  printf 'SLACK_BOT_TOKEN=%s\nSLACK_APP_TOKEN=%s\nANTHROPIC_API_KEY=%s\n' "$BOT" "$APP" "$AIKEY" > .env
+  chmod 600 .env
+  echo "Saved to .env. Starting Orbit Lite..."
 fi
 
-[ -d node_modules ] || npm install
+if [ ! -d node_modules ]; then
+  npm install || pause_and_exit 1
+fi
 npm start
+pause_and_exit $?
