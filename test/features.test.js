@@ -128,3 +128,27 @@ test('handoff modal and message', () => {
   assert.match(text, /handoff_pickup/);
   assert.match(text, /<@U2> \(\d\d:\d\d Berlin\)/);
 });
+
+test('demo mode: sample teammates with real time zone offsets', () => {
+  const winter = new Date('2026-12-05T08:30:00Z');
+  assert.equal(overlap.tzOffsetMin('Asia/Seoul', winter), 540);
+  assert.equal(overlap.tzOffsetMin('Europe/Berlin', winter), 60);
+  assert.equal(overlap.tzOffsetMin('Europe/Berlin', new Date('2026-07-01T00:00:00Z')), 120);
+  assert.equal(overlap.tzOffsetMin('Asia/Kolkata', winter), 330);
+  assert.equal(overlap.tzOffsetMin('America/Los_Angeles', winter), -480);
+
+  const me = { id: 'U1', name: 'me', place: 'Seoul', offsetMin: 540, start: 540, end: 1080 };
+  const small = overlap.demoTeammates(false, winter);
+  assert.equal(small.length, 2);
+  const blocks = overlap.buildBlocks([me, ...small], winter, { shareable: false, demo: true });
+  checkBlocks(blocks);
+  const text = JSON.stringify(blocks);
+  assert.match(text, /Demo mode/);
+  assert.match(text, /Golden window for 3 people/);
+  assert.match(text, /Lena/);
+  assert.doesNotMatch(text, /<@demo-/);
+
+  const global = overlap.buildBlocks([me, ...overlap.demoTeammates(true, winter)], winter, { shareable: false, demo: true });
+  assert.match(JSON.stringify(global), /Best overlap/);
+  assert.doesNotMatch(JSON.stringify(global), /<@demo-/);
+});

@@ -15,6 +15,8 @@ const MAX_WINDOWS = 3;
 const hoursKey = (teamId, userId) => `hours:${teamId}:${userId}`;
 const getHours = (teamId, userId) => store.get(hoursKey(teamId, userId), W.DEFAULT_HOURS);
 
+const who = (p) => p.label || `<@${p.id}>`;
+
 function mentionedIds(text) {
   return [...String(text || '').matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((m) => m[1]);
 }
@@ -71,9 +73,16 @@ function timingText(window, now) {
     : `:clock3: Opens in ${W.duration(t.startsIn)} (${length})`;
 }
 
-function buildBlocks(people, now = new Date(), { shareable = true, requesterId } = {}) {
+function buildBlocks(people, now = new Date(), { shareable = true, requesterId, demo = false } = {}) {
   const result = W.findWindows(people);
   const blocks = [];
+
+  if (demo) {
+    blocks.push({
+      type: 'context',
+      elements: [{ type: 'mrkdwn', text: ':test_tube: *Demo mode.* Everyone except you is a sample teammate, not a real person.' }],
+    });
+  }
 
   if (!result.windows.length) {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: "*No working hours overlap at all.* Try adjusting someone's hours with `/overlap hours`." } });
@@ -90,7 +99,10 @@ function buildBlocks(people, now = new Date(), { shareable = true, requesterId }
 
     for (const { w } of windows) {
       let text = `${windowLine(w, people)}\n${timingText(w, now)}`;
-      if (w.missing.length) text += `\nOutside hours: ${w.missing.map((id) => `<@${id}>`).join(', ')}`;
+      if (w.missing.length) {
+        const byId = new Map(people.map((p) => [p.id, p]));
+        text += `\nOutside hours: ${w.missing.map((id) => who(byId.get(id) || { id })).join(', ')}`;
+      }
       blocks.push({ type: 'section', text: { type: 'mrkdwn', text } });
     }
   }
@@ -102,7 +114,7 @@ function buildBlocks(people, now = new Date(), { shareable = true, requesterId }
       const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes() + p.offsetMin;
       const working = W.isWorking(((nowMin % 1440) + 1440) % 1440, p.start, p.end);
       const hours = p.customHours ? ` (works ${W.hhmm(p.start)}–${W.hhmm(p.end)})` : '';
-      return `${working ? ':large_green_circle:' : ':white_circle:'} <@${p.id}>  ${W.localNow(p.offsetMin, now)} in ${p.place}${hours}`;
+      return `${working ? ':large_green_circle:' : ':white_circle:'} ${who(p)}  ${W.localNow(p.offsetMin, now)} in ${p.place}${hours}`;
     });
   blocks.push({ type: 'divider' }, { type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } });
 
@@ -135,6 +147,41 @@ function buildBlocks(people, now = new Date(), { shareable = true, requesterId }
   return blocks;
 }
 
+// Current UTC offset (minutes) of an IANA time zone, DST included.
+function tzOffsetMin(tz, date = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value])
+  );
+  const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+  return Math.round((asUtc - Math.floor(date.getTime() / 60000) * 60000) / 60000);
+}
+
+const DEMO_TEAMMATES = [
+  { id: 'demo-lena', label: '*Lena* (designer, demo)', tz: 'Europe/Berlin', start: 9 * 60, end: 18 * 60 },
+  { id: 'demo-arjun', label: '*Arjun* (engineer, demo)', tz: 'Asia/Kolkata', start: 10 * 60, end: 19 * 60 },
+  { id: 'demo-maya', label: '*Maya* (PM, demo)', tz: 'America/Los_Angeles', start: 8 * 60, end: 17 * 60, global: true },
+];
+
+function demoTeammates(includeGlobal, now = new Date()) {
+  return DEMO_TEAMMATES.filter((t) => includeGlobal || !t.global).map((t) => ({
+    ...t,
+    name: t.label,
+    place: W.placeName(t.tz),
+    offsetMin: tzOffsetMin(t.tz, now),
+    customHours: true,
+  }));
+}
+
 function fallbackText(people) {
   const r = W.findWindows(people);
   return r.windows.length ? `Golden window for ${people.length} people` : 'No overlapping working hours';
@@ -154,7 +201,20 @@ function register(app) {
           '`/overlap` everyone in this channel',
           '`/overlap @mina @jonas` you plus the people you mention',
           '`/overlap hours 10-19` set your working hours (your local time)',
+          '`/overlap demo` try it with sample teammates (`/overlap demo global` adds San Francisco)',
         ].join('\n'),
+      });
+      return;
+    }
+
+    const demoMatch = text.match(/^demo(?:\s+(global))?$/i);
+    if (demoMatch) {
+      const [me] = await loadPeople(client, teamId, [command.user_id]);
+      const people = [me, ...demoTeammates(Boolean(demoMatch[1]))].filter(Boolean);
+      await respond({
+        response_type: 'ephemeral',
+        text: `Demo: ${fallbackText(people)}`,
+        blocks: buildBlocks(people, new Date(), { shareable: false, demo: true }),
       });
       return;
     }
@@ -209,4 +269,4 @@ function register(app) {
   });
 }
 
-module.exports = { register, buildBlocks, mentionedIds };
+module.exports = { register, buildBlocks, mentionedIds, demoTeammates, tzOffsetMin };

@@ -29,6 +29,7 @@ Orbit Lite tackles each one with the smallest possible tool, in the place teams 
 /overlap                    everyone in this channel
 /overlap @mina @jonas       you plus the people you mention
 /overlap hours 10-19        set your working hours (your local time)
+/overlap demo               try it with sample teammates (add "global" for a harder case)
 /overlap help
 
 /tone                       open the tone editor
