@@ -60,6 +60,8 @@ You need Node.js 18+, a Slack workspace where you can install apps, and (for the
 
    You should see `Orbit Lite is running.`
 
+   On a Mac you can instead double-click `start.command` in Finder. The first time, it opens `.env` for your tokens; save it and double-click again.
+
 Orbit Lite uses **Socket Mode**, so it needs no public URL. Any machine that stays on can run it: a small cloud instance, a container, or a spare computer.
 
 ### Notes
