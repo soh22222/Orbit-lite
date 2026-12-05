@@ -29,7 +29,7 @@ if grep -q "your-bot-token\|your-app-token" .env; then
   read -r -p "3) ANTHROPIC_API_KEY (optional, press Enter to skip): " AIKEY
   APP="${APP//[[:space:]]/}"
   BOT="${BOT//[[:space:]]/}"
-  AIKEY="${AIKEY//[[:space:]]/}"
+  AIKEY=$(printf '%s' "$AIKEY" | grep -o 'sk-ant-[A-Za-z0-9_-]*' | tail -n 1)
   case "$APP" in xapp-*) ;; *) echo "The first token should start with xapp-. Run this again."; pause_and_exit 1 ;; esac
   case "$BOT" in xoxb-*) ;; *) echo "The second token should start with xoxb-. Run this again."; pause_and_exit 1 ;; esac
   case "$AIKEY" in ""|sk-ant-*) ;; *) echo "The Anthropic key should start with sk-ant-. Skipping it for now."; AIKEY="" ;; esac
@@ -39,7 +39,7 @@ if grep -q "your-bot-token\|your-app-token" .env; then
 fi
 
 # Clear an Anthropic key that is clearly not one (for example a Slack token pasted by mistake).
-if grep -q "^ANTHROPIC_API_KEY=." .env && ! grep -q "^ANTHROPIC_API_KEY=sk-ant-" .env; then
+if grep -q "^ANTHROPIC_API_KEY=." .env && ! grep -qE "^ANTHROPIC_API_KEY=sk-ant-[A-Za-z0-9_-]+$" .env; then
   echo "The saved Anthropic key doesn't look right (it should start with sk-ant-)."
   grep -v "^ANTHROPIC_API_KEY=" .env > .env.tmp && echo "ANTHROPIC_API_KEY=" >> .env.tmp && mv .env.tmp .env
   chmod 600 .env
@@ -49,7 +49,8 @@ if grep -q "^ANTHROPIC_API_KEY=$" .env; then
   echo ""
   echo "/tone and Check tone need an Anthropic API key (console.anthropic.com > API keys)."
   read -r -p "Paste it now, or press Enter to skip: " AIKEY
-  AIKEY="${AIKEY//[[:space:]]/}"
+  # Keep only the key itself, even if other text was pasted with it.
+  AIKEY=$(printf '%s' "$AIKEY" | grep -o 'sk-ant-[A-Za-z0-9_-]*' | tail -n 1)
   case "$AIKEY" in ""|sk-ant-*) ;; *) echo "That doesn't start with sk-ant-, so it was not saved."; AIKEY="" ;; esac
   if [ -n "$AIKEY" ]; then
     grep -v "^ANTHROPIC_API_KEY=" .env > .env.tmp && echo "ANTHROPIC_API_KEY=$AIKEY" >> .env.tmp && mv .env.tmp .env

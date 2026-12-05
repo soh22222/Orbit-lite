@@ -1,5 +1,5 @@
 {
-  "name": "orbit-tone",
+  "name": "orbit-lite",
   "version": "0.1.0",
   "description": "Async collaboration for teams across time zones, inside Slack: golden window, tone check, handoffs.",
   "main": "src/app.js",
