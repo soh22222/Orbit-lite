@@ -1,0 +1,34 @@
+{
+  "name": "orbit-tone",
+  "version": "0.1.0",
+  "description": "Async collaboration for teams across time zones, inside Slack: golden window, tone check, handoffs.",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "slack",
+    "slack-app",
+    "timezone",
+    "async",
+    "remote-work",
+    "tone",
+    "handoff",
+    "orbit"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@slack/bolt": "^5.2.0",
+    "dotenv": "^17.4.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/soh22222/orbit-lite.git"
+  },
+  "homepage": "https://github.com/soh22222/orbit-lite#readme"
+}
