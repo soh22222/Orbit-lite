@@ -59,10 +59,34 @@ const ANALYZE_TOOL = {
   },
 };
 
+// Ask for the answer through one tool. Newer models do not accept a forced tool_choice,
+// so we use "auto", tell the model to call the tool, and fall back to JSON in the text.
+async function callTool(client, { system, tool, content, max_tokens }) {
+  const response = await client.messages.create({
+    model: MODEL,
+    max_tokens,
+    system: `${system}\n\nAlways answer by calling the ${tool.name} tool exactly once. Do not reply with plain text.`,
+    tools: [tool],
+    tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content }],
+  });
+  return readToolResult(response, tool.name);
+}
+
 function readToolResult(response, toolName) {
-  const block = (response.content || []).find((b) => b.type === 'tool_use' && b.name === toolName);
-  if (!block) throw new Error('The model did not return a result.');
-  return block.input;
+  const content = response.content || [];
+  const block = content.find((b) => b.type === 'tool_use' && b.name === toolName);
+  if (block) return block.input;
+  const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  const match = text.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      return JSON.parse(match[0]);
+    } catch {
+      /* fall through */
+    }
+  }
+  throw new Error('The model did not return a result. Try again in a moment.');
 }
 
 async function rewrite(client, { draft, tone, language, reader, ctx = {}, notesLanguage = 'English' }) {
@@ -79,29 +103,23 @@ async function rewrite(client, { draft, tone, language, reader, ctx = {}, notesL
   if (ctx.replyTo) parts.push(`The writer is replying to this message:\n<message>\n${ctx.replyTo}\n</message>`);
   parts.push(`Draft:\n<draft>\n${draft}\n</draft>`);
 
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: 1500,
+  const result = await callTool(client, {
     system: REWRITE_SYSTEM,
-    tools: [REWRITE_TOOL],
-    tool_choice: { type: 'tool', name: REWRITE_TOOL.name },
-    messages: [{ role: 'user', content: parts.join('\n\n') }],
+    tool: REWRITE_TOOL,
+    content: parts.join('\n\n'),
+    max_tokens: 1500,
   });
-  const result = readToolResult(response, REWRITE_TOOL.name);
   return { rewritten: String(result.rewritten).trim(), changes: String(result.changes).trim() };
 }
 
 async function analyze(client, { text, notesLanguage = 'English' }) {
   if (!text || !text.trim()) throw new Error('This message has no text to read.');
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: 800,
+  const r = await callTool(client, {
     system: ANALYZE_SYSTEM,
-    tools: [ANALYZE_TOOL],
-    tool_choice: { type: 'tool', name: ANALYZE_TOOL.name },
-    messages: [{ role: 'user', content: `Notes language: ${notesLanguage}.\n\nMessage:\n<message>\n${text}\n</message>` }],
+    tool: ANALYZE_TOOL,
+    content: `Notes language: ${notesLanguage}.\n\nMessage:\n<message>\n${text}\n</message>`,
+    max_tokens: 800,
   });
-  const r = readToolResult(response, ANALYZE_TOOL.name);
   return {
     summary: String(r.summary || '').trim(),
     toneTags: Array.isArray(r.tone_tags) ? r.tone_tags.slice(0, 3).map(String) : [],
@@ -136,20 +154,12 @@ Rules:
 - Keep each field in the language it was written in. Leave an empty field empty.`;
 
 async function polishHandoff(client, { done, blocked, next }) {
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: 1500,
+  const r = await callTool(client, {
     system: HANDOFF_SYSTEM,
-    tools: [HANDOFF_TOOL],
-    tool_choice: { type: 'tool', name: HANDOFF_TOOL.name },
-    messages: [
-      {
-        role: 'user',
-        content: `<done>\n${done || ''}\n</done>\n<blocked>\n${blocked || ''}\n</blocked>\n<next>\n${next || ''}\n</next>`,
-      },
-    ],
+    tool: HANDOFF_TOOL,
+    content: `<done>\n${done || ''}\n</done>\n<blocked>\n${blocked || ''}\n</blocked>\n<next>\n${next || ''}\n</next>`,
+    max_tokens: 1500,
   });
-  const r = readToolResult(response, HANDOFF_TOOL.name);
   return {
     done: String(r.done || '').trim() || done,
     blocked: blocked ? String(r.blocked || '').trim() || blocked : '',

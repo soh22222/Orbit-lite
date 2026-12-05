@@ -14,7 +14,7 @@ function fakeClient(input) {
     messages: {
       create: async (req) => {
         calls.push(req);
-        return { content: [{ type: 'tool_use', name: req.tool_choice.name, input }] };
+        return { content: [{ type: 'tool_use', name: req.tools[0].name, input }] };
       },
     },
   };
@@ -151,4 +151,17 @@ test('demo mode: sample teammates with real time zone offsets', () => {
   const global = overlap.buildBlocks([me, ...overlap.demoTeammates(true, winter)], winter, { shareable: false, demo: true });
   assert.match(JSON.stringify(global), /Best overlap/);
   assert.doesNotMatch(JSON.stringify(global), /<@demo-/);
+});
+
+test('works when the model answers with JSON text instead of a tool call', async () => {
+  const client = {
+    messages: {
+      create: async (req) => {
+        assert.equal(req.tool_choice.type, 'auto');
+        return { content: [{ type: 'text', text: 'Here you go: {"rewritten":"Hi!","changes":"Warmer."}' }] };
+      },
+    },
+  };
+  const out = await rewrite(client, { draft: 'hi', tone: 'friendly' });
+  assert.deepEqual(out, { rewritten: 'Hi!', changes: 'Warmer.' });
 });
